@@ -7,6 +7,7 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import { Dashboard } from "./pages/Dashboard";
+import { WorkDetail } from "./pages/WorkDetail";
 import { Works } from "./pages/Works";
 
 // 管理ページの画面構成
@@ -46,9 +47,9 @@ const worksRoute = createRoute({
 const workRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/works/$platform/$workId",
-  component: function WorkDetail() {
+  component: function WorkRoute() {
     const { platform, workId } = workRoute.useParams();
-    return <p>作品の詳細：{platform} {workId}</p>;
+    return <WorkDetail platform={platform} workId={workId} />;
   },
 });
 
