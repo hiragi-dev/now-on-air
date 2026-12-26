@@ -44,3 +44,21 @@ export function listTodayAndTomorrow(
     ({ unlocksAt }) => diffDays(now, unlocksAt) <= 1,
   );
 }
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+// これから7日以内にweekdayの曜日に解禁される話を列挙する
+// weekdayはDateのgetDayと同じく日曜日を0とする
+export function listByWeekday(
+  works: readonly WatchingAnime[],
+  now: Date,
+  weekday: number,
+): UpcomingEpisode[] {
+  return listUpcoming(works, now).filter(
+    ({ unlocksAt }) =>
+      // ちょうど7日後を含む
+      // 7日間隔の作品を解禁の直後に見た場合の次の話を表示するため
+      unlocksAt.getTime() - now.getTime() <= WEEK_MS &&
+      unlocksAt.getDay() === weekday,
+  );
+}
