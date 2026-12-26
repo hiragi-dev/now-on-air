@@ -136,3 +136,23 @@ export async function updateWork(
     return { kind: "updated", work };
   });
 }
+
+// 作品を1件削除した結果
+export type DeleteWorkResult =
+  | { kind: "deleted" }
+  | { kind: "deleteFailed"; message: string };
+
+// 保存されている作品を視聴の記録も含めて削除する
+// 更新中に削除すると更新後の保存で作品が復活するのでupdateWorkと同じロックを使う
+export async function deleteWork(key: string): Promise<DeleteWorkResult> {
+  return navigator.locks.request(key, async (): Promise<DeleteWorkResult> => {
+    try {
+      await chrome.storage.local.remove(key);
+    } catch (error) {
+      console.error("[NowOnAir] 作品を削除できませんでした", error);
+      const message = error instanceof Error ? error.message : String(error);
+      return { kind: "deleteFailed", message };
+    }
+    return { kind: "deleted" };
+  });
+}

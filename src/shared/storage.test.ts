@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readAllWorks,
-  readWork, updateWork } from "./storage";
+import {
+  deleteWork,
+  readAllWorks,
+  readWork,
+  updateWork,
+  workKey,
+} from "./storage";
 import type { WatchingAnime } from "./types";
 
 const work: WatchingAnime = {
@@ -28,6 +33,9 @@ beforeEach(() => {
         },
         set: async (values: Record<string, unknown>) => {
           Object.assign(items, values);
+        },
+        remove: async (key: string) => {
+          delete items[key];
         },
       },
     },
@@ -113,5 +121,33 @@ describe("readAllWorks", () => {
       kind: "readFailed",
       message: "失敗",
     });
+  });
+});
+
+describe("deleteWork", () => {
+  it("指定した作品だけを削除する", async () => {
+    items["work:dmm:w2"] = { ...work, workId: "w2" };
+    expect(await deleteWork(workKey("dmm", "w1"))).toEqual({ kind: "deleted" });
+    expect(Object.keys(items)).toEqual(["work:dmm:w2"]);
+  });
+
+  it("更新中に削除しても作品が復活しない", async () => {
+    await Promise.all([
+      updateWork("dmm", "w1", (w) => ({ ...w, title: "新しい名前" })),
+      deleteWork(workKey("dmm", "w1")),
+    ]);
+    expect(items).toEqual({});
+  });
+
+  it("失敗した場合は作品が残る", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(chrome.storage.local, "remove").mockImplementation(() =>
+      Promise.reject(new Error("失敗")),
+    );
+    expect(await deleteWork(workKey("dmm", "w1"))).toEqual({
+      kind: "deleteFailed",
+      message: "失敗",
+    });
+    expect(items["work:dmm:w1"]).toBe(work);
   });
 });
