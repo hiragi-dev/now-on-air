@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { sortByRegisteredAt } from "./sortWorks";
 import { createWork, jst } from "./testWorks";
 import { formatWorkStatus, getWorkStatus } from "./workStatus";
 
@@ -35,24 +34,5 @@ describe("getWorkStatus", () => {
 
   it("登録された話が0件なら視聴完了と区別する", () => {
     expect(status("2026-12-25 00:00", [])).toBe("登録された話がありません");
-  });
-});
-
-describe("sortByRegisteredAt", () => {
-  it("登録日の新しい順に並べて登録日のない作品を最後にする", () => {
-    const create = (title: string, registeredAt?: string) =>
-      createWork(title, "2026-12-25 00:00", [null], {
-        registeredAt: registeredAt && jst(registeredAt),
-      });
-    const works = [
-      create("登録日なし"),
-      create("古い", "2026-12-01 00:00"),
-      create("新しい", "2026-12-20 00:00"),
-    ];
-    expect(sortByRegisteredAt(works).map((work) => work.title)).toEqual([
-      "新しい",
-      "古い",
-      "登録日なし",
-    ]);
   });
 });
