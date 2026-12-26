@@ -1,10 +1,9 @@
 import type { CSSProperties } from "react";
 import type { BlockReason } from "../judge";
 
+// 全体を覆う配置はShadow DOMのhostで指定する
 const overlayStyle: CSSProperties = {
-  position: "fixed",
-  inset: 0,
-  zIndex: 2147483647,
+  height: "100%",
   display: "flex",
   flexDirection: "column",
   alignItems: "center",
@@ -12,7 +11,11 @@ const overlayStyle: CSSProperties = {
   gap: "16px",
   background: "rgba(0, 0, 0, 0.85)",
   color: "#fff",
+  // 端末の標準のゴシック体
+  fontFamily: "system-ui, sans-serif",
   fontSize: "20px",
+  lineHeight: 1.5,
+  letterSpacing: "normal",
 };
 
 const buttonStyle: CSSProperties = {
