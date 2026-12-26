@@ -1,24 +1,77 @@
 import { createRoot, type Root } from "react-dom/client";
 import { BlockedOverlay } from "./components/BlockedOverlay";
-import { isPlaybackUrl } from "../shared/platforms/dmm";
+import { type BlockReason, judgePlayback } from "./judge";
+import { getPlaybackIds, isPlaybackUrl } from "../shared/platforms/dmm";
 
+// 停止処理を登録したvideo
+// 解禁済みと判定したときに停止処理を解除するために保持する
+const heldVideos = new Set<HTMLVideoElement>();
 
-// 再生ページのうちブロック対象のURLならtrueを返す
-function isBlockedUrl(url: string): boolean {
-  if (!isPlaybackUrl(url)) return false;
-
-  // TODO: ブロック対象のURLの一覧と照合する
-  // 一覧をどこにどう保持するかは未決定なので今は再生ページすべてを対象にする
-  return true;
-}
+// 停止処理で再生を中断したvideo
+// 解禁済みと判定したときに再生を再開するために保持する
+const interruptedVideos = new Set<HTMLVideoElement>();
 
 function pauseOnPlay(ev: Event): void {
-  (ev.target as HTMLVideoElement).pause();
+  const video = ev.target as HTMLVideoElement;
+  interruptedVideos.add(video);
+  video.pause();
 }
 
-function attachToVideo(video: HTMLVideoElement): void {
-  if (!video.paused) video.pause();
+function holdVideo(video: HTMLVideoElement): void {
+  if (heldVideos.has(video)) return;
+  heldVideos.add(video);
+  if (!video.paused) {
+    interruptedVideos.add(video);
+    video.pause();
+  }
   video.addEventListener("play", pauseOnPlay);
+}
+
+function holdAllVideos(): void {
+  document.querySelectorAll("video").forEach(holdVideo);
+}
+
+// videoの追加を監視するMutationObserver
+// なければnull
+let videoObserver: MutationObserver | null = null;
+
+// 存在するvideoと今後追加されるvideoを停止し続ける
+function startHoldingVideos(): void {
+  // 監視を開始する時点で既に存在するvideo
+  holdAllVideos();
+
+  // プレイヤーがvideoを再生成することがあるので検出後も監視を続行する
+  // document_startではbodyがまだ存在しない場合があるのでdocumentを監視する
+  videoObserver = new MutationObserver(() => {
+    holdAllVideos();
+    restoreBlockedOverlay();
+  });
+  videoObserver.observe(document, { childList: true, subtree: true });
+}
+
+// 停止処理を解除する
+// SPAがvideoを再利用した場合に次のページで停止し続けるのを防ぐため
+// 監視だけでなく登録済みのリスナーも解除する
+function stopHoldingVideos(): void {
+  videoObserver?.disconnect();
+  videoObserver = null;
+  for (const video of heldVideos) {
+    video.removeEventListener("play", pauseOnPlay);
+  }
+  heldVideos.clear();
+}
+
+// 判定中に中断した再生を再開する
+function resumeInterruptedVideos(): void {
+  for (const video of interruptedVideos) {
+    // 判定中にプレイヤーが削除したvideoは再生しない
+    if (!video.isConnected) continue;
+    // ブラウザの自動再生の制限で拒否された場合は利用者の再生操作に任せる
+    video.play().catch((error) => {
+      console.warn("[NowOnAir] 再生を再開できませんでした", error);
+    });
+  }
+  interruptedVideos.clear();
 }
 
 // Reactで描画したブロック画面
@@ -28,79 +81,110 @@ type BlockedOverlayHandle = {
   root: Root;
 };
 
-// コンテンツをブロックしたことを示す画面を全体に表示する
-// 生成したハンドルを返す
-function showBlockedOverlay(): BlockedOverlayHandle {
-  // bodyをルートにするとサイトの要素がReactに削除されるので専用のdivを作成する
-  const container = document.createElement("div");
-  document.body.append(container);
-
-  const root = createRoot(container);
-  root.render(<BlockedOverlay />);
-  return { container, root };
-}
-
-function hideBlockedOverlay(handle: BlockedOverlayHandle): void {
-  handle.root.unmount();
-  handle.container.remove();
-}
-
-// videoが存在すれば停止処理を登録してtrueを返す
-function findVideo(): boolean {
-  const video = document.querySelector("video");
-  if (!video) return false;
-  attachToVideo(video);
-  return true;
-}
-
-// videoの追加を監視するMutationObserver
-// なければnull
-let videoObserver: MutationObserver | null = null;
-
 // 今表示しているブロック画面
 // なければnull
 let blockedOverlay: BlockedOverlayHandle | null = null;
 
-function stopWatchingForVideo(): void {
-  videoObserver?.disconnect();
-  videoObserver = null;
+// コンテンツをブロックしたことを示す画面を全体に表示する
+function showBlockedOverlay(body: HTMLElement, reason: BlockReason): void {
+  // bodyをルートにするとサイトの要素がReactに削除されるので専用のdivを作成する
+  const container = document.createElement("div");
+  body.append(container);
+
+  const root = createRoot(container);
+  root.render(<BlockedOverlay reason={reason} />);
+  blockedOverlay = { container, root };
 }
 
-function startWatchingForVideo(): void {
-  // 監視を開始する時点で既に存在するvideo
-  findVideo();
+// サイトの描画処理がbodyの中身を作り直してブロック画面を削除した場合に再度追加する
+function restoreBlockedOverlay(): void {
+  if (!blockedOverlay || blockedOverlay.container.isConnected) return;
+  document.body?.append(blockedOverlay.container);
+}
 
-  // プレイヤーがvideoを再生成することがあるので検出後も監視を続行する
-  // 監視を停止するのはページ遷移時
-  videoObserver = new MutationObserver(() => {
-    findVideo();
+function hideBlockedOverlay(): void {
+  blockedOverlay?.root.unmount();
+  blockedOverlay?.container.remove();
+  blockedOverlay = null;
+}
+
+// bodyが生成されるまで待機する
+// content scriptはdocument_startで実行されるので
+// 直接アクセスした場合はbodyがまだ存在しない場合がある
+function waitForBody(): Promise<HTMLElement> {
+  return new Promise((resolve) => {
+    if (document.body) {
+      resolve(document.body);
+      return;
+    }
+    const observer = new MutationObserver(() => {
+      if (!document.body) return;
+      observer.disconnect();
+      resolve(document.body);
+    });
+    observer.observe(document, { childList: true, subtree: true });
   });
-  videoObserver.observe(document.body, { childList: true, subtree: true });
 }
 
-// ブロック対象のページならブロック画面を表示してvideoを停止する
-// ページ読み込みとSPA内の遷移の両方がこの関数を経由する
-function blockIfNeeded(): void {
-  if (!isBlockedUrl(location.href)) return;
+// 今のページの判定の番号
+// 判定は非同期なので完了前に別のページに遷移した場合に古い結果を破棄するために使用する
+let currentCheck = 0;
 
-  // videoの読み込みを待機せずにブロック画面を表示する
-  blockedOverlay = showBlockedOverlay();
-  startWatchingForVideo();
+// 最後に判定した話
+// 再生ページ以外とIDを取得できない再生ページではnull
+let checkedEpisode: string | null = null;
+
+// 再生ページなら判定が完了するまでvideoを停止し
+// 解禁済みなら停止を解除してそれ以外ならブロック画面を表示する
+// ページ読み込みとSPA内の遷移の両方がこの関数を経由する
+async function checkPage(): Promise<void> {
+  const url = new URL(location.href);
+  const ids = getPlaybackIds(url);
+  const episode = ids && `${ids.workId}/${ids.episodeId}`;
+  // 同じ話のままURLの他の部分だけが変更された場合は判定済みの状態を維持する
+  // 再生中の動画が判定のたびに一時停止するのを防ぐため
+  if (episode !== null && episode === checkedEpisode) return;
+  checkedEpisode = episode;
+
+  currentCheck += 1;
+  const check = currentCheck;
+
+  // 前のページの停止処理とブロック画面を解放する
+  // SPAは拡張機能が追加した要素を管理していないので拡張機能側で削除する
+  stopHoldingVideos();
+  interruptedVideos.clear();
+  hideBlockedOverlay();
+
+  if (!isPlaybackUrl(url)) return;
+
+  startHoldingVideos();
+  const judgement = await judgePlayback(url, new Date());
+  if (check !== currentCheck) return;
+
+  if (judgement.kind === "allowed") {
+    stopHoldingVideos();
+    resumeInterruptedVideos();
+    return;
+  }
+
+  const body = await waitForBody();
+  if (check !== currentCheck) return;
+  showBlockedOverlay(body, judgement.reason);
+
+  // 全画面表示中は全画面の要素の外にあるブロック画面が表示されない
+  // 全画面のまま次の話に遷移した場合のために解除する
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch((error) => {
+      console.warn("[NowOnAir] 全画面表示を解除できませんでした", error);
+    });
+  }
 }
 
 // SPA内の遷移
-// 前のページの監視とブロック画面が残存していれば解放してから再開する
 window.navigation.addEventListener("currententrychange", () => {
   console.log("[NowOnAir] navigated:", location.href);
-  stopWatchingForVideo();
-
-  // SPAは拡張機能が追加した要素を管理していないので拡張機能側で削除する
-  if (blockedOverlay) hideBlockedOverlay(blockedOverlay);
-  blockedOverlay = null;
-
-  blockIfNeeded();
+  void checkPage();
 });
 
 // 直接アクセスやリロードでページが読み込まれたとき
-blockIfNeeded();
-
+void checkPage();

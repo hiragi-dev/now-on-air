@@ -18,7 +18,8 @@ export const SavedEpisode = z.object({
 });
 
 // リアタイ化している作品のバージョン1
-// 開始日時と間隔から解禁された話数を都度計算する
+// 開始日時と間隔と各話の視聴日時から解禁された話を都度計算する
+// 計算のルールはunlock.tsに記述する
 // ストレージから読み込んだ値をこのスキーマで実行時に検証する
 export const WatchingAnimeV1 = z.object({
   v: z.literal(1),
@@ -34,6 +35,16 @@ export const WatchingAnimeV1 = z.object({
   // 1話ずつ解禁する間隔
   // ユーザーが分単位で指定できるようにする
   intervalMinutes: z.number().int().positive(),
+  // 間隔を変更した時点で最後に解禁していた話とその解禁日時
+  // 以降の解禁はこの話を起点に計算する
+  // 間隔を変更していない作品には存在しない
+  unlockBase: z
+    .object({
+      // episodesの中での位置
+      index: z.number().int().nonnegative(),
+      unlockedAt: z.iso.datetime(),
+    })
+    .optional(),
 });
 
 // 最新のバージョンの型

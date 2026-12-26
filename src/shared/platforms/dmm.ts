@@ -3,10 +3,24 @@ import { isSupportedUrl } from "./lib";
 // DMM TVのURLに関する判定
 
 // 再生ページのURLならtrueを返す
-// TODO: 仮の条件
-// 実際の再生ページのURLを確認して修正する
-export function isPlaybackUrl(url: string): boolean {
-  return url.includes("playback");
+// 例：https://tv.dmm.com/vod/playback/on-demand/?season=作品のID&content=話のID
+// 年齢制限のある作品は一覧ページと同じくパスの途中にratedが付与される可能性がある
+// ブロックの漏れを防ぐためパスのどこかにplaybackを含めば再生ページとする
+export function isPlaybackUrl(url: URL): boolean {
+  if (!isSupportedUrl(url)) return false;
+  return url.pathname.includes("playback");
+}
+
+// 再生ページのURLから作品のIDと話のIDを取得する
+// 取得できなければnull
+export function getPlaybackIds(
+  url: URL,
+): { workId: string; episodeId: string } | null {
+  if (!isPlaybackUrl(url)) return null;
+  const workId = url.searchParams.get("season");
+  const episodeId = url.searchParams.get("content");
+  if (!workId || !episodeId) return null;
+  return { workId, episodeId };
 }
 
 // DMM TVのdetailのページは作品の詳細ではなく各話の一覧ページ

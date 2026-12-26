@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isDetailUrl } from "./dmm";
+import { getPlaybackIds, isDetailUrl, isPlaybackUrl } from "./dmm";
 
 describe("isDetailUrl", () => {
   it.each([
@@ -38,4 +38,41 @@ describe("isDetailUrl", () => {
   ])("$url は一覧ページではない", ({ url }) => {
     expect(isDetailUrl(new URL(url))).toBe(false);
   });
+});
+
+describe("isPlaybackUrl", () => {
+  it.each([
+    { url: "https://tv.dmm.com/vod/playback/on-demand/?season=s1&content=c1" },
+    // 年齢制限のある作品で想定される形
+    // 実際のURLは未確認
+    { url: "https://tv.dmm.com/vod/rated/playback/on-demand/?season=s1&content=c1" },
+  ])("$url は再生ページ", ({ url }) => {
+    expect(isPlaybackUrl(new URL(url))).toBe(true);
+  });
+
+  it.each([
+    { url: "https://tv.dmm.com/vod/detail/?season=s1" },
+    // パス以外にplaybackを含む
+    { url: "https://tv.dmm.com/vod/detail/?season=playback" },
+    { url: "https://example.com/vod/playback/on-demand/?season=s1&content=c1" },
+  ])("$url は再生ページではない", ({ url }) => {
+    expect(isPlaybackUrl(new URL(url))).toBe(false);
+  });
+});
+
+describe("getPlaybackIds", () => {
+  it("作品のIDと話のIDを取得する", () => {
+    const url = new URL(
+      "https://tv.dmm.com/vod/playback/on-demand/?season=s1&content=c1",
+    );
+    expect(getPlaybackIds(url)).toEqual({ workId: "s1", episodeId: "c1" });
+  });
+
+  it.each([{ query: "" }, { query: "?season=s1" }, { query: "?content=c1" }])(
+    "IDが不足している$query ではnull",
+    ({ query }) => {
+      const url = new URL(`https://tv.dmm.com/vod/playback/on-demand/${query}`);
+      expect(getPlaybackIds(url)).toBeNull();
+    },
+  );
 });
