@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readWork, updateWork } from "./storage";
+import { readAllWorks,
+  readWork, updateWork } from "./storage";
 import type { WatchingAnime } from "./types";
 
 const work: WatchingAnime = {
@@ -20,8 +21,9 @@ beforeEach(() => {
     storage: {
       local: {
         // 読み込みと保存の間に他の処理が実行される状況を再現する
-        get: async (key: string) => {
+        get: async (key: string | null) => {
           await new Promise((resolve) => setTimeout(resolve, 5));
+          if (key === null) return structuredClone(items);
           return key in items ? { [key]: structuredClone(items[key]) } : {};
         },
         set: async (values: Record<string, unknown>) => {
@@ -86,6 +88,30 @@ describe("readWork", () => {
     expect(await readWork("dmm", "w1")).toEqual({
       kind: "found",
       work: withImages,
+    });
+  });
+});
+
+describe("readAllWorks", () => {
+  it("読み取れない作品があっても他の作品を返す", async () => {
+    items["work:dmm:broken"] = {};
+    items["work:dmm:newer"] = { v: 2 };
+    items["settings"] = { v: 1 };
+    expect(await readAllWorks()).toEqual({
+      kind: "loaded",
+      works: [work],
+      unreadableKeys: ["work:dmm:broken", "work:dmm:newer"],
+    });
+  });
+
+  it("読み込みに失敗した場合は0件と区別する", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(chrome.storage.local, "get").mockImplementation(() =>
+      Promise.reject(new Error("失敗")),
+    );
+    expect(await readAllWorks()).toEqual({
+      kind: "readFailed",
+      message: "失敗",
     });
   });
 });

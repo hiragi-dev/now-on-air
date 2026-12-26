@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getPlaybackIds, isDetailUrl, isPlaybackUrl } from "./dmm";
+import {
+  createPlaybackUrl,
+  getPlaybackIds,
+  isDetailUrl,
+  isPlaybackUrl,
+} from "./dmm";
 
 describe("isDetailUrl", () => {
   it.each([
@@ -75,4 +80,11 @@ describe("getPlaybackIds", () => {
       expect(getPlaybackIds(url)).toBeNull();
     },
   );
+});
+
+describe("createPlaybackUrl", () => {
+  it("生成したURLから同じIDを取得できる", () => {
+    const url = new URL(createPlaybackUrl("s1", "c1"));
+    expect(getPlaybackIds(url)).toEqual({ workId: "s1", episodeId: "c1" });
+  });
 });
