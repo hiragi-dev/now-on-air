@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getWorkId } from "../shared/platforms/dmm";
+import { getPlaybackIds, getWorkId } from "../shared/platforms/dmm";
 import { readWork, workKey } from "../shared/storage";
 import {
   type WatchingAnime,
@@ -193,6 +193,19 @@ function judgeTab(tabId: number, url: string | undefined): SidePanelState {
   return { kind: "notDetail" };
 }
 
+// URLが録画中の作品の一覧ページか再生ページならtrueを返す
+// 映画は録画中に再生ページに移動して本編のIDを取得する
+// 移動と一覧ページに戻る操作で収集した内容を破棄しないために使用する
+function isCollectingWork(state: SidePanelState, url: string): boolean {
+  if (state.kind !== "detail" || state.collectState.kind === "idle") {
+    return false;
+  }
+  const parsed = URL.parse(url);
+  if (parsed === null) return false;
+  const workId = getWorkId(parsed) ?? getPlaybackIds(parsed)?.workId;
+  return workId === state.workId;
+}
+
 // 収集した各話の一覧
 function EpisodeList({ episodes }: { episodes: readonly CapturedEpisode[] }) {
   if (episodes.length === 0) {
@@ -245,7 +258,9 @@ export default function App() {
       // リスナーは登録時の状態しか参照できないので関数を渡して最新の状態で判定する
       const url = changeInfo.url;
       setState((prev) =>
-        prev.kind === "saved" || prev.kind === "error"
+        prev.kind === "saved" ||
+        prev.kind === "error" ||
+        isCollectingWork(prev, url)
           ? prev
           : judgeTab(tabId, url),
       );
@@ -380,6 +395,21 @@ export default function App() {
         }
         return { ...prev, collectState: { kind: "idle" } };
       });
+      // 録画中は再生ページに移動しても画面を維持している
+      // 再生ページでは録画を開始できないので一覧ページ以外なら案内に戻す
+      chrome.tabs
+        .get(tabId)
+        .then((tab) => {
+          const next = judgeTab(tabId, tab.url);
+          if (next.kind !== "notDetail") return;
+          setState((prev) =>
+            prev.kind === "detail" && prev.collectState.kind === "idle"
+              ? next
+              : prev,
+          );
+        })
+        // 対象タブが閉じられた場合は画面を変更しない
+        .catch(() => {});
     });
 
     const message: SidePanelToContentMessage = { type: "captureStart", workId };
@@ -567,6 +597,11 @@ export default function App() {
                 停止
               </Button>
               <EpisodeList episodes={state.collectState.episodes} />
+              {state.collectState.episodes.length === 0 && (
+                <p className="text-muted-foreground">
+                  映画など、話の一覧がない作品は、DMM TVの「再生」を押してください。ブロック画面が出て、本編がここに追加されます
+                </p>
+              )}
             </div>
           )}
           {state.collectState.kind === "stopped" && (

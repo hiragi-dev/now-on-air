@@ -92,6 +92,33 @@ export function findEpisodeLinks(root: Element, workId: string): EpisodeLink[] {
   return episodes;
 }
 
+// 要素の中の画像のURLに含まれるIDを取得する
+// 例：https://awsimgsrc.dmm.com/dig/dmmtv/video/話のID/epshot_1.jpg
+// 各話と予告編のIDはサムネイルのURLに含まれる
+export function findImageIds(root: Element): string[] {
+  return [...root.querySelectorAll("img")].flatMap(
+    (img) => img.src.match(/\/video\/([^/]+)\//)?.[1] ?? [],
+  );
+}
+
+// 一覧ページから移動した先のURLから映画の本編のIDを取得する
+// 映画の一覧ページには各話のリンクがなく本編のIDは再生ページのURLにしか現れない
+// imageIdsには移動する前の一覧にあった画像のIDを指定する
+// 予告編も同じ形のURLで再生されるので画像があるIDは本編として扱わない
+// 本編でなければnull
+export function getMovieEpisodeId(
+  url: URL,
+  workId: string,
+  imageIds: ReadonlySet<string>,
+): string | null {
+  const ids = getPlaybackIds(url);
+  if (ids === null || ids.workId !== workId) return null;
+  // 古い形式の予告編にはmode=sampleが付与され話のIDには作品のIDが設定される
+  if (url.searchParams.get("mode") === "sample") return null;
+  if (ids.episodeId === workId) return null;
+  return imageIds.has(ids.episodeId) ? null : ids.episodeId;
+}
+
 // 一覧のダイアログから作品名と作品の画像のURLを取得する
 // 作品画像のaltが作品名だけを持つ
 // 各話のサムネイルはpictureで囲まれていないので対象外になる
