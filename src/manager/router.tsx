@@ -7,6 +7,7 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import { Dashboard } from "./pages/Dashboard";
+import { Works } from "./pages/Works";
 
 // 管理ページの画面構成
 // 拡張機能のページにはサーバーがなくパスを変更すると再読み込み時に表示できないので
@@ -38,7 +39,7 @@ const dashboardRoute = createRoute({
 const worksRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/works",
-  component: () => <p>作品一覧：未実装</p>,
+  component: Works,
 });
 
 // 作品の詳細
