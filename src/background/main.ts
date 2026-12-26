@@ -1,4 +1,7 @@
 import { isSupportedUrl } from "../shared/platforms/lib";
+import { updateWork } from "../shared/storage";
+import type { MarkWatchedRequest, MarkWatchedResponse } from "../shared/types";
+import { markWatched } from "../shared/watched";
 
 // アクションアイコンのクリック時にサイドパネルを表示する
 // サービスワーカーの起動ごとに実行する
@@ -41,3 +44,25 @@ chrome.tabs.onUpdated.addListener((tabId, _changeInfo, tab) => {
 
   setSidePanelEnabled(tabId, isSupportedUrl(url));
 });
+
+// content scriptからの依頼で視聴済みを記録する
+// 保存の順番を管理ページと合わせるためサービスワーカーで保存する
+chrome.runtime.onMessage.addListener(
+  (message: MarkWatchedRequest, _sender, sendResponse) => {
+    if (message.type !== "markWatched") return;
+    const { workId, episodeId } = message;
+    updateWork("dmm", workId, (work) => markWatched(work, episodeId, new Date()))
+      .then((result) => {
+        const response: MarkWatchedResponse = {
+          ok: result.kind === "updated" || result.kind === "unchanged",
+        };
+        sendResponse(response);
+      })
+      .catch((error) => {
+        console.error("[NowOnAir] 視聴済みを記録できませんでした", error);
+        sendResponse({ ok: false } satisfies MarkWatchedResponse);
+      });
+    // 非同期でsendResponseを呼び出すことをChromeに通知する
+    return true;
+  },
+);

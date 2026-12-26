@@ -59,3 +59,39 @@ export async function readWork(
   if (!parsed.success) return { kind: "invalid" };
   return { kind: "found", work: parsed.data };
 }
+
+// 作品を1件更新した結果
+export type UpdateWorkResult =
+  | { kind: "updated"; work: WatchingAnime }
+  // updateがnullを返したので保存しなかった
+  | { kind: "unchanged" }
+  | { kind: "writeFailed"; message: string }
+  | Exclude<ReadWorkResult, { kind: "found" }>;
+
+// 保存されている作品を1件読み込んで更新する
+// 視聴の記録と管理ページの編集が同時に実行されると後の保存が先の保存を上書きするので
+// 読み込みから保存までをロックして順番に実行する
+// ロックはオリジンごとに共有されるので拡張機能のページとサービスワーカーから呼び出す
+// content scriptはDMM TVのオリジンで動作するので直接呼び出さない
+export async function updateWork(
+  platform: WatchingAnime["platform"],
+  workId: string,
+  update: (work: WatchingAnime) => WatchingAnime | null,
+): Promise<UpdateWorkResult> {
+  const key = workKey(platform, workId);
+  return navigator.locks.request(key, async (): Promise<UpdateWorkResult> => {
+    const result = await readWork(platform, workId);
+    if (result.kind !== "found") return result;
+
+    const work = update(result.work);
+    if (work === null) return { kind: "unchanged" };
+    try {
+      await chrome.storage.local.set({ [key]: work });
+    } catch (error) {
+      console.error("[NowOnAir] 作品を保存できませんでした", error);
+      const message = error instanceof Error ? error.message : String(error);
+      return { kind: "writeFailed", message };
+    }
+    return { kind: "updated", work };
+  });
+}

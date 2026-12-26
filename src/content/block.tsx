@@ -1,6 +1,7 @@
 import { createRoot, type Root } from "react-dom/client";
 import { BlockedOverlay } from "./components/BlockedOverlay";
 import { type BlockReason, judgePlayback } from "./judge";
+import { startRecordingWatched, stopRecordingWatched } from "./watched";
 import { getPlaybackIds, isPlaybackUrl } from "../shared/platforms/dmm";
 
 // 停止処理を登録したvideo
@@ -152,6 +153,7 @@ async function checkPage(): Promise<void> {
   // 前のページの停止処理とブロック画面を解放する
   // SPAは拡張機能が追加した要素を管理していないので拡張機能側で削除する
   stopHoldingVideos();
+  stopRecordingWatched();
   interruptedVideos.clear();
   hideBlockedOverlay();
 
@@ -163,6 +165,8 @@ async function checkPage(): Promise<void> {
 
   if (judgement.kind === "allowed") {
     stopHoldingVideos();
+    // 再開した再生も記録できるように再開より先に開始する
+    if (ids !== null) startRecordingWatched(ids.workId, ids.episodeId);
     resumeInterruptedVideos();
     return;
   }
