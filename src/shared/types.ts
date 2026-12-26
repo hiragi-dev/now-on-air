@@ -13,7 +13,7 @@ export const SavedEpisode = z.object({
   number: z.number().int().positive(),
   // 視聴した日時
   // ISO 8601形式で未視聴ならnull
-  // 管理パネルで視聴のリンクを押した時点を視聴とする
+  // DMM TVで解禁済みの話の再生が最初に開始した時点を視聴とする
   watchedAt: z.iso.datetime().nullable(),
 });
 
@@ -79,3 +79,12 @@ export type ContentToSidePanelMessage = {
   episodes: CapturedEpisode[];
 };
 
+// 視聴済みの記録の依頼
+// content scriptからサービスワーカーに送信する
+export type MarkWatchedRequest = {
+  type: "markWatched";
+  workId: string;
+  episodeId: string;
+};
+// 記録済みで変更が不要だった場合もtrue
+export type MarkWatchedResponse = { ok: boolean };
