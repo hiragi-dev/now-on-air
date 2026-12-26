@@ -1,31 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WatchingAnime } from "@/shared/types";
+import { createWork, jst } from "./testWorks";
 import { listWatchable } from "./watchable";
-
-function jst(dateTime: string): string {
-  return new Date(`${dateTime.replace(" ", "T")}:00+09:00`).toISOString();
-}
-
-function createWork(
-  title: string,
-  startedAt: string,
-  watchedAts: (string | null)[],
-): WatchingAnime {
-  return {
-    v: 1,
-    platform: "dmm",
-    workId: title,
-    title,
-    episodes: watchedAts.map((watchedAt, i) => ({
-      id: `${title}-${i + 1}`,
-      label: `第${i + 1}話`,
-      number: i + 1,
-      watchedAt: watchedAt && jst(watchedAt),
-    })),
-    startedAt: jst(startedAt),
-    intervalMinutes: 7 * 24 * 60,
-  };
-}
 
 function list(works: WatchingAnime[], now: string) {
   return listWatchable(works, new Date(jst(now))).map(

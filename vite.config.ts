@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { crx } from "@crxjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
@@ -6,6 +6,8 @@ import path from "node:path";
 import manifest from "./manifest.config.ts";
 
 export default defineConfig({
+  // 今日や明日の判定は端末のタイムゾーンに依存するのでテストでは日本時間に固定する
+  test: { env: { TZ: "Asia/Tokyo" } },
   plugins: [
     react(),
     tailwindcss(),
