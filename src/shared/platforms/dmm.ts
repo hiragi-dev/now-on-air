@@ -23,6 +23,15 @@ export function getPlaybackIds(
   return { workId, episodeId };
 }
 
+// 再生ページのURLを生成する
+// 年齢制限のある作品はパスが異なる可能性があるが未確認なので区別しない
+export function createPlaybackUrl(workId: string, episodeId: string): string {
+  const url = new URL("https://tv.dmm.com/vod/playback/on-demand/");
+  url.searchParams.set("season", workId);
+  url.searchParams.set("content", episodeId);
+  return url.href;
+}
+
 // DMM TVのdetailのページは作品の詳細ではなく各話の一覧ページ
 export function isDetailUrl(url: URL): boolean {
   if (!isSupportedUrl(url)) return false;

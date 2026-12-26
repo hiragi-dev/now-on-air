@@ -15,6 +15,8 @@ export type ReadWorkResult =
   // 例外を投げずに結果の1種類として返す
   | { kind: "readFailed"; message: string };
 
+const WORK_KEY_PREFIX = "work:";
+
 // chrome.storage.localには名前空間がないので
 // キーにwork:の接頭辞を付与して作品の格納領域として扱う
 // 例：work:dmm:7ah1ifmv7tfqin5tryqyqgsh0
@@ -22,7 +24,7 @@ export function workKey(
   platform: WatchingAnime["platform"],
   workId: string,
 ): string {
-  return `work:${platform}:${workId}`;
+  return `${WORK_KEY_PREFIX}${platform}:${workId}`;
 }
 
 // 保存されている作品を1件読み込む
@@ -42,8 +44,13 @@ export async function readWork(
     return { kind: "readFailed", message };
   }
   if (!(key in items)) return { kind: "notRegistered" };
+  return parseWork(items[key]);
+}
 
-  const value = items[key];
+// 保存されている値を作品として解釈する
+function parseWork(
+  value: unknown,
+): Extract<ReadWorkResult, { kind: "found" | "unknownVersion" | "invalid" }> {
   const version =
     typeof value === "object" && value !== null && "v" in value
       ? value.v
@@ -58,6 +65,40 @@ export async function readWork(
   const parsed = WatchingAnimeV1.safeParse(value);
   if (!parsed.success) return { kind: "invalid" };
   return { kind: "found", work: parsed.data };
+}
+
+// 作品をすべて読み込んだ結果
+export type ReadAllWorksResult =
+  | {
+      kind: "loaded";
+      works: WatchingAnime[];
+      // 破損や新しいバージョンのため読み取れない作品のキー
+      // 作品が1件も登録されていない場合と区別するために返す
+      unreadableKeys: string[];
+    }
+  | { kind: "readFailed"; message: string };
+
+// 保存されている作品をすべて読み込む
+// 読み取れない作品があっても他の作品は返す
+export async function readAllWorks(): Promise<ReadAllWorksResult> {
+  let items: Record<string, unknown>;
+  try {
+    items = await chrome.storage.local.get(null);
+  } catch (error) {
+    console.error("[NowOnAir] 作品を読み込めませんでした", error);
+    const message = error instanceof Error ? error.message : String(error);
+    return { kind: "readFailed", message };
+  }
+
+  const works: WatchingAnime[] = [];
+  const unreadableKeys: string[] = [];
+  for (const [key, value] of Object.entries(items)) {
+    if (!key.startsWith(WORK_KEY_PREFIX)) continue;
+    const result = parseWork(value);
+    if (result.kind === "found") works.push(result.work);
+    else unreadableKeys.push(key);
+  }
+  return { kind: "loaded", works, unreadableKeys };
 }
 
 // 作品を1件更新した結果
