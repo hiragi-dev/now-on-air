@@ -40,8 +40,33 @@ export function getWorkId(url: URL): string | null {
   return url.searchParams.get("season");
 }
 
-// 各話のIDと表示用の文字列
-export type EpisodeLink = { id: string; label: string };
+// 各話のIDと表示用の文字列と画像のURL
+// 画像のURLは取得できなければ存在しない
+export type EpisodeLink = { id: string; label: string; imageUrl?: string };
+
+// imgから保存する画像のURLを取得する
+// スクロールするまで読み込まれない画像もsrcにはURLが設定されている
+// data:などの保存に適さないURLは除外する
+function getImageUrl(img: HTMLImageElement | null): string | null {
+  const url = URL.parse(img?.src ?? "");
+  return url?.protocol === "https:" ? url.href : null;
+}
+
+// 各話のリンクと同じ行にある画像のURLを検索する
+// 画像はリンクの外にあるので祖先を順に確認する
+// 他の話のリンクを含む範囲まで到達したら他の話の画像を取得しないように終了する
+function findEpisodeImageUrl(link: HTMLAnchorElement, id: string): string | null {
+  for (let el: Element | null = link; el; el = el.parentElement) {
+    const hasOtherEpisode = [
+      ...el.querySelectorAll<HTMLAnchorElement>('a[href*="content="]'),
+    ].some((a) => new URL(a.href).searchParams.get("content") !== id);
+    if (hasOtherEpisode) return null;
+
+    const imageUrl = getImageUrl(el.querySelector("img"));
+    if (imageUrl) return imageUrl;
+  }
+  return null;
+}
 
 // 要素とその子孫から各話のリンクを検索する
 // 録画中に追加された要素だけを調べるために使用する
@@ -61,19 +86,21 @@ export function findEpisodeLinks(root: Element, workId: string): EpisodeLink[] {
     // リンク内の文字列を表示用に使用する
     // 例：第23話 横浜騒乱編Ｖ
     const label = link.textContent?.trim() ?? "";
-    episodes.push({ id, label });
+    const imageUrl = findEpisodeImageUrl(link, id);
+    episodes.push({ id, label, ...(imageUrl && { imageUrl }) });
   }
   return episodes;
 }
 
-// 一覧のダイアログから作品名を取得する
+// 一覧のダイアログから作品名と作品の画像のURLを取得する
 // 作品画像のaltが作品名だけを持つ
 // 各話のサムネイルはpictureで囲まれていないので対象外になる
-export function getTitle(): string | null {
-  const alt = document
-    .querySelector<HTMLImageElement>('[role="dialog"] picture img')
-    ?.alt.trim();
-  return alt ? alt : null;
+export function getTitle(): { title: string; imageUrl: string | null } | null {
+  const img = document.querySelector<HTMLImageElement>(
+    '[role="dialog"] picture img',
+  );
+  const title = img?.alt.trim();
+  return title ? { title, imageUrl: getImageUrl(img) } : null;
 }
 
 // 選択中のタブから話数の起点を取得する

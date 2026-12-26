@@ -68,3 +68,24 @@ describe("updateWork", () => {
     expect(result).toEqual({ kind: "writeFailed", message: "容量の不足" });
   });
 });
+
+describe("readWork", () => {
+  it("登録日時と画像のURLがない作品も読み込める", async () => {
+    // workは項目の追加前に登録した作品と同じ形
+    expect(await readWork("dmm", "w1")).toEqual({ kind: "found", work });
+  });
+
+  it("登録日時と画像のURLを読み込める", async () => {
+    const withImages: WatchingAnime = {
+      ...work,
+      registeredAt: "2026-12-26T00:00:00.000Z",
+      imageUrl: "https://example.com/work.jpg",
+      episodes: [{ ...work.episodes[0], imageUrl: "https://example.com/1.jpg" }],
+    };
+    items["work:dmm:w1"] = withImages;
+    expect(await readWork("dmm", "w1")).toEqual({
+      kind: "found",
+      work: withImages,
+    });
+  });
+});
