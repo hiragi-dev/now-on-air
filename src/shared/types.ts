@@ -15,6 +15,9 @@ export const SavedEpisode = z.object({
   // ISO 8601形式で未視聴ならnull
   // DMM TVで解禁済みの話の再生が最初に開始した時点を視聴とする
   watchedAt: z.iso.datetime().nullable(),
+  // 各話の画像のURL
+  // 取得できなかった話とこの項目の追加前に登録した作品の話には存在しない
+  imageUrl: z.string().optional(),
 });
 
 // リアタイ化している作品のバージョン1
@@ -45,6 +48,14 @@ export const WatchingAnimeV1 = z.object({
       unlockedAt: z.iso.datetime(),
     })
     .optional(),
+  // 登録した日時
+  // 開始日時は過去や未来も指定できるので別に保存する
+  // 追加前に登録した作品を破損として扱わないように省略可能にする
+  // 以降の項目も同じ
+  registeredAt: z.iso.datetime().optional(),
+  // 作品の画像のURL
+  // 画像には権利があるので画像自体は保存しない
+  imageUrl: z.string().optional(),
 });
 
 // 最新のバージョンの型
@@ -66,11 +77,14 @@ export type SidePanelToContentMessage =
   | { type: "captureStart"; workId: string }
   | { type: "captureEnd" };
 
-// 作品名の問い合わせ
+// 作品名と作品の画像の問い合わせ
 // 返事を待つためPortではなくsendMessageで送信する
 export type GetTitleRequest = { type: "getTitle" };
 // 取得できなければnull
-export type GetTitleResponse = { title: string | null };
+export type GetTitleResponse = {
+  title: string | null;
+  imageUrl: string | null;
+};
 
 // Portでcontent scriptからサイドパネルに送信するメッセージ
 // 新しく収集した各話だけを送信する

@@ -8,7 +8,7 @@ const TIMEOUT_MS = 10_000;
 // URLの遷移直後は一覧のダイアログがまだ描画されていないため
 // bodyの変化のたびに取得を試す
 // 上限を過ぎたらnull
-function waitForTitle(): Promise<string | null> {
+function waitForTitle(): Promise<ReturnType<typeof getTitle>> {
   return new Promise((resolve) => {
     const title = getTitle();
     if (title) {
@@ -21,7 +21,7 @@ function waitForTitle(): Promise<string | null> {
       finish(title);
     });
     const timer = setTimeout(() => finish(null), TIMEOUT_MS);
-    function finish(title: string | null) {
+    function finish(title: ReturnType<typeof getTitle>) {
       observer.disconnect();
       clearTimeout(timer);
       resolve(title);
@@ -34,8 +34,8 @@ function waitForTitle(): Promise<string | null> {
 chrome.runtime.onMessage.addListener(
   (message: GetTitleRequest, _sender, sendResponse) => {
     if (message.type !== "getTitle") return;
-    waitForTitle().then((title) => {
-      const response: GetTitleResponse = { title };
+    waitForTitle().then((result) => {
+      const response: GetTitleResponse = result ?? { title: null, imageUrl: null };
       sendResponse(response);
     });
     // 非同期でsendResponseを呼ぶことをChromeに伝える

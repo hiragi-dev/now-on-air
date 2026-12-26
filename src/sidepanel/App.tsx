@@ -166,6 +166,10 @@ type SidePanelState =
     tabId: number;
     workId: string;
     title: TitleState;
+    // 作品の画像のURL
+    // 取得できなければnull
+    // 画像がなくても登録できるので取得の完了を待機しない
+    imageUrl: string | null;
     collectState: CollectState;
   };
 
@@ -276,6 +280,7 @@ export default function App() {
             tabId: targetTabId,
             workId: checkingWorkId,
             title: { kind: "loading" },
+            imageUrl: null,
             collectState: { kind: "idle" },
           });
           break;
@@ -315,6 +320,11 @@ export default function App() {
       .then((response) => {
         if (ignore) return;
         setTitle({ kind: "ready", value: response.title ?? "" });
+        setState((prev) =>
+          prev.kind === "detail"
+            ? { ...prev, imageUrl: response.imageUrl }
+            : prev,
+        );
       })
       // content scriptが読み込まれていない場合など
       .catch((error) => {
@@ -443,6 +453,7 @@ export default function App() {
   async function save(
     workId: string,
     title: string,
+    imageUrl: string | null,
     collect: Extract<CollectState, { kind: "configuring" }>,
   ) {
     const work: WatchingAnime = {
@@ -454,6 +465,8 @@ export default function App() {
       episodes: collect.episodes.map((episode) => ({ ...episode, watchedAt: null })),
       startedAt: collect.startedAt.toISOString(),
       intervalMinutes: Number(collect.intervalDays) * 24 * 60,
+      registeredAt: new Date().toISOString(),
+      ...(imageUrl && { imageUrl }),
     };
     try {
       await chrome.storage.local.set({ [workKey(work.platform, workId)]: work });
@@ -606,6 +619,7 @@ export default function App() {
                   save(
                     state.workId,
                     state.title.value.trim(),
+                    state.imageUrl,
                     state.collectState as Extract<CollectState, { kind: "configuring" }>,
                   );
                 }}
