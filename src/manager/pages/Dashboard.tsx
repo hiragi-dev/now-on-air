@@ -76,7 +76,7 @@ export function Dashboard() {
   if (result.kind === "readFailed") {
     return <ReadFailedMessage message={result.message} />;
   }
-  if (result.works.length === 0 && result.unreadableKeys.length === 0) {
+  if (result.works.length === 0 && result.unreadable.length === 0) {
     return <RegisterGuide />;
   }
   return (

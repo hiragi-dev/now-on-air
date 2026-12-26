@@ -44,11 +44,12 @@ export async function readWork(
     return { kind: "readFailed", message };
   }
   if (!(key in items)) return { kind: "notRegistered" };
-  return parseWork(items[key]);
+  return parseWork(key, items[key]);
 }
 
 // 保存されている値を作品として解釈する
 function parseWork(
+  key: string,
   value: unknown,
 ): Extract<ReadWorkResult, { kind: "found" | "unknownVersion" | "invalid" }> {
   const version =
@@ -64,17 +65,34 @@ function parseWork(
 
   const parsed = WatchingAnimeV1.safeParse(value);
   if (!parsed.success) return { kind: "invalid" };
+  // キーと値のIDが異なる作品は破損したデータとする
+  // 値のIDから組み立てたキーで更新や削除をすると別の作品が対象になるため
+  if (workKey(parsed.data.platform, parsed.data.workId) !== key) {
+    return { kind: "invalid" };
+  }
   return { kind: "found", work: parsed.data };
 }
+
+// 読み取れない作品
+export type UnreadableWork = {
+  // 保存されているキー
+  key: string;
+  // 値が破損していてもキーから取得できる
+  workId: string;
+  // 作品名だけを読み取れない場合はnull
+  title: string | null;
+  // unknownVersionは拡張機能を更新すれば読み込める
+  reason: "invalid" | "unknownVersion";
+};
 
 // 作品をすべて読み込んだ結果
 export type ReadAllWorksResult =
   | {
       kind: "loaded";
       works: WatchingAnime[];
-      // 破損や新しいバージョンのため読み取れない作品のキー
+      // 破損や新しいバージョンのため読み取れない作品
       // 作品が1件も登録されていない場合と区別するために返す
-      unreadableKeys: string[];
+      unreadable: UnreadableWork[];
     }
   | { kind: "readFailed"; message: string };
 
@@ -91,14 +109,38 @@ export async function readAllWorks(): Promise<ReadAllWorksResult> {
   }
 
   const works: WatchingAnime[] = [];
-  const unreadableKeys: string[] = [];
+  const unreadable: UnreadableWork[] = [];
   for (const [key, value] of Object.entries(items)) {
     if (!key.startsWith(WORK_KEY_PREFIX)) continue;
-    const result = parseWork(value);
-    if (result.kind === "found") works.push(result.work);
-    else unreadableKeys.push(key);
+    const result = parseWork(key, value);
+    if (result.kind === "found") {
+      works.push(result.work);
+    } else {
+      unreadable.push({
+        key,
+        workId: getWorkId(key),
+        title: getTitle(value),
+        reason: result.kind,
+      });
+    }
   }
-  return { kind: "loaded", works, unreadableKeys };
+  return { kind: "loaded", works, unreadable };
+}
+
+// キーから作品のIDを取得する
+// 例：work:dmm:7ah1ifmv7tfqin5tryqyqgsh0から7ah1ifmv7tfqin5tryqyqgsh0
+function getWorkId(key: string): string {
+  return key.split(":").slice(2).join(":");
+}
+
+// 読み取れない作品の値から作品名だけを取得する
+function getTitle(value: unknown): string | null {
+  if (typeof value !== "object" || value === null || !("title" in value)) {
+    return null;
+  }
+  return typeof value.title === "string" && value.title !== ""
+    ? value.title
+    : null;
 }
 
 // 作品を1件更新した結果

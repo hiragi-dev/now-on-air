@@ -102,13 +102,51 @@ describe("readWork", () => {
 
 describe("readAllWorks", () => {
   it("読み取れない作品があっても他の作品を返す", async () => {
+    // 視聴日時の項目を追加する前に登録した作品
+    const oldEpisode = { id: "e1", label: "第1話", number: 1 };
+    items["work:dmm:old"] = { ...work, episodes: [oldEpisode] };
     items["work:dmm:broken"] = {};
-    items["work:dmm:newer"] = { v: 2 };
+    items["work:dmm:newer"] = { v: 2, title: "新しい作品" };
     items["settings"] = { v: 1 };
     expect(await readAllWorks()).toEqual({
       kind: "loaded",
       works: [work],
-      unreadableKeys: ["work:dmm:broken", "work:dmm:newer"],
+      unreadable: [
+        {
+          key: "work:dmm:old",
+          workId: "old",
+          title: "とらドラ!",
+          reason: "invalid",
+        },
+        {
+          key: "work:dmm:broken",
+          workId: "broken",
+          title: null,
+          reason: "invalid",
+        },
+        {
+          key: "work:dmm:newer",
+          workId: "newer",
+          title: "新しい作品",
+          reason: "unknownVersion",
+        },
+      ],
+    });
+  });
+
+  it("キーと値のIDが異なる作品は読み取れない作品にする", async () => {
+    items["work:dmm:w2"] = { ...work, title: "別の作品" };
+    expect(await readAllWorks()).toEqual({
+      kind: "loaded",
+      works: [work],
+      unreadable: [
+        {
+          key: "work:dmm:w2",
+          workId: "w2",
+          title: "別の作品",
+          reason: "invalid",
+        },
+      ],
     });
   });
 
