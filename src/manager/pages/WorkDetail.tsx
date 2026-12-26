@@ -3,6 +3,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { createPlaybackUrl } from "@/shared/platforms/dmm";
 import type { WatchingAnime } from "@/shared/types";
 import { countUnlocked } from "@/shared/unlock";
+import { EditWorkButton } from "../components/EditWorkButton";
 import { ReadFailedMessage } from "../components/Messages";
 import { WorkImage } from "../components/WorkImage";
 import { useNow } from "../hooks/useNow";
@@ -51,7 +52,10 @@ export function WorkDetail({
     case "found":
       return (
         <div className="flex flex-col gap-4">
-          <h2 className="font-semibold">{result.work.title}</h2>
+          <div className="flex items-center gap-4">
+            <h2 className="min-w-0 grow font-semibold">{result.work.title}</h2>
+            <EditWorkButton work={result.work} />
+          </div>
           <UnlockedEpisodes work={result.work} now={now} />
         </div>
       );
