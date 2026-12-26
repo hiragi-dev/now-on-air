@@ -76,11 +76,25 @@ function resumeInterruptedVideos(): void {
 }
 
 // Reactで描画したブロック画面
-// 削除するときにunmountとremoveの両方が必要なのでコンテナのdivとrootをまとめて保持する
+// 削除するときにunmountとremoveの両方が必要なのでShadow DOMのhostとrootをまとめて保持する
 type BlockedOverlayHandle = {
-  container: HTMLDivElement;
+  host: HTMLDivElement;
   root: Root;
 };
+
+// Shadow DOMのhostのスタイル
+// hostはサイトのページに属するのでdivなどに対するサイトのCSSが適用される
+// サイトの指定より優先されるようにすべてimportantを付与する
+// allで初期値に戻すのでline-heightなどの継承される値もShadow DOMの中に入らない
+const HOST_STYLE = [
+  "all: initial",
+  "display: block",
+  "position: fixed",
+  "inset: 0",
+  "z-index: 2147483647",
+]
+  .map((declaration) => `${declaration} !important`)
+  .join("; ");
 
 // 今表示しているブロック画面
 // なければnull
@@ -89,23 +103,26 @@ let blockedOverlay: BlockedOverlayHandle | null = null;
 // コンテンツをブロックしたことを示す画面を全体に表示する
 function showBlockedOverlay(body: HTMLElement, reason: BlockReason): void {
   // bodyをルートにするとサイトの要素がReactに削除されるので専用のdivを作成する
-  const container = document.createElement("div");
-  body.append(container);
+  const host = document.createElement("div");
+  host.style.cssText = HOST_STYLE;
+  // サイトのCSSが中の要素に適用されないようにShadow DOMの中に描画する
+  const shadow = host.attachShadow({ mode: "open" });
+  body.append(host);
 
-  const root = createRoot(container);
+  const root = createRoot(shadow);
   root.render(<BlockedOverlay reason={reason} />);
-  blockedOverlay = { container, root };
+  blockedOverlay = { host, root };
 }
 
 // サイトの描画処理がbodyの中身を作り直してブロック画面を削除した場合に再度追加する
 function restoreBlockedOverlay(): void {
-  if (!blockedOverlay || blockedOverlay.container.isConnected) return;
-  document.body?.append(blockedOverlay.container);
+  if (!blockedOverlay || blockedOverlay.host.isConnected) return;
+  document.body?.append(blockedOverlay.host);
 }
 
 function hideBlockedOverlay(): void {
   blockedOverlay?.root.unmount();
-  blockedOverlay?.container.remove();
+  blockedOverlay?.host.remove();
   blockedOverlay = null;
 }
 
