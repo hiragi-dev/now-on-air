@@ -13,6 +13,11 @@ import {
   type GetTitleResponse,
   type SidePanelToContentMessage,
 } from "../shared/types";
+import {
+  INVALID_DAYS_MESSAGE,
+  isValidDays,
+  isValidTitle,
+} from "../shared/workInput";
 
 // 作品名の取得状態
 // 取得できなかった場合は空文字にしてユーザーに入力してもらう
@@ -44,13 +49,6 @@ type CollectState =
 
 // 解禁の間隔のデフォルトの日数
 const DEFAULT_INTERVAL_DAYS = "7";
-
-// 間隔の日数の入力が1以上の整数ならtrueを返す
-// 空欄はNumberで0に変換されるので除外される
-function isValidDays(input: string): boolean {
-  const days = Number(input);
-  return Number.isInteger(days) && days > 0;
-}
 
 // Dateをdatetime-localの入力欄の値に変換する
 // 例：2026-11-16T00:00
@@ -574,7 +572,7 @@ export default function App() {
               <p>{state.collectState.episodes.length}話を収集しました</p>
               <Button
                 disabled={
-                  state.title.kind !== "ready" || state.title.value.trim() === ""
+                  state.title.kind !== "ready" || !isValidTitle(state.title.value)
                 }
                 onClick={() =>
                   goToConfigure(
@@ -610,7 +608,7 @@ export default function App() {
                   onChange={(e) => setIntervalDays(e.target.value)}
                 />
                 {!isValidDays(state.collectState.intervalDays) && (
-                  <p className="text-destructive">1以上の整数を入力してください</p>
+                  <p className="text-destructive">{INVALID_DAYS_MESSAGE}</p>
                 )}
               </div>
               <Button
@@ -626,7 +624,7 @@ export default function App() {
                 disabled={
                   !isValidDays(state.collectState.intervalDays) ||
                   state.title.kind !== "ready" ||
-                  state.title.value.trim() === ""
+                  !isValidTitle(state.title.value)
                 }
               >
                 保存
