@@ -32,9 +32,10 @@ function holdAllVideos(): void {
   document.querySelectorAll("video").forEach(holdVideo);
 }
 
-// videoの追加を監視するMutationObserver
+// 判定中とブロック中にページの変更を監視するMutationObserver
+// videoの追加だけでなくブロック画面の削除と背後の要素の追加も検出する
 // なければnull
-let videoObserver: MutationObserver | null = null;
+let pageObserver: MutationObserver | null = null;
 
 // 存在するvideoと今後追加されるvideoを停止し続ける
 function startHoldingVideos(): void {
@@ -43,19 +44,20 @@ function startHoldingVideos(): void {
 
   // プレイヤーがvideoを再生成することがあるので検出後も監視を続行する
   // document_startではbodyがまだ存在しない場合があるのでdocumentを監視する
-  videoObserver = new MutationObserver(() => {
+  pageObserver = new MutationObserver(() => {
     holdAllVideos();
     restoreBlockedOverlay();
+    disableBackground();
   });
-  videoObserver.observe(document, { childList: true, subtree: true });
+  pageObserver.observe(document, { childList: true, subtree: true });
 }
 
 // 停止処理を解除する
 // SPAがvideoを再利用した場合に次のページで停止し続けるのを防ぐため
 // 監視だけでなく登録済みのリスナーも解除する
 function stopHoldingVideos(): void {
-  videoObserver?.disconnect();
-  videoObserver = null;
+  pageObserver?.disconnect();
+  pageObserver = null;
   for (const video of heldVideos) {
     video.removeEventListener("play", pauseOnPlay);
   }
@@ -112,6 +114,7 @@ function showBlockedOverlay(body: HTMLElement, reason: BlockReason): void {
   const root = createRoot(shadow);
   root.render(<BlockedOverlay reason={reason} />);
   blockedOverlay = { host, root };
+  disableBackground();
 }
 
 // サイトの描画処理がbodyの中身を作り直してブロック画面を削除した場合に再度追加する
@@ -124,6 +127,32 @@ function hideBlockedOverlay(): void {
   blockedOverlay?.root.unmount();
   blockedOverlay?.host.remove();
   blockedOverlay = null;
+  enableBackground();
+}
+
+// 拡張機能がinertを付与した要素
+// サイトが付与したinertを解除しないように区別して保持する
+const inertElements = new Set<Element>();
+
+// ブロック画面の表示中は背後の要素をキーボードで操作できないようにする
+// inertを付与すると選択中の要素の選択も解除される
+// 後から追加された要素も対象にするためDOMが変更されるたびに呼び出す
+function disableBackground(): void {
+  if (!blockedOverlay || !document.body) return;
+  // bodyに付与するとブロック画面も操作できなくなるので子要素に付与する
+  for (const element of document.body.children) {
+    if (element === blockedOverlay.host) continue;
+    if (element.hasAttribute("inert")) continue;
+    element.setAttribute("inert", "");
+    inertElements.add(element);
+  }
+}
+
+// 背後の要素を操作できる状態に戻す
+// SPA内の遷移では同じ要素が次のページでも使用されるので必ず解除する
+function enableBackground(): void {
+  for (const element of inertElements) element.removeAttribute("inert");
+  inertElements.clear();
 }
 
 // bodyが生成されるまで待機する
